@@ -31,6 +31,18 @@ import { MemoryVectorStore } from "langchain/vectorstores/memory";
 
 import { createChatModel, createEmbeddings, printTitle } from "./shared.js";
 
+void Document;
+void ChatPromptTemplate;
+void MessagesPlaceholder;
+void StringOutputParser;
+void InMemoryChatMessageHistory;
+void RunnableWithMessageHistory;
+void CheerioWebBaseLoader;
+void RecursiveCharacterTextSplitter;
+void MemoryVectorStore;
+void createChatModel;
+void createEmbeddings;
+
 /**
  * Step 6：RAG
  *
@@ -47,48 +59,37 @@ import { createChatModel, createEmbeddings, printTitle } from "./shared.js";
 export async function step6RAG() {
   printTitle("Phase 3 / Step 6：RAG（切分 + 向量化 + 检索）");
 
-  const docs = process.env.RAG_URL
-    ? await new CheerioWebBaseLoader(process.env.RAG_URL).load()
-    : [
-        new Document({
-          pageContent:
-            "LangChain 的 LCEL 用 Runnable 统一了提示词、模型、解析器与自定义逻辑的编排方式。",
-          metadata: { source: "inline" },
-        }),
-        new Document({
-          pageContent:
-            "LangGraph 用状态机表达复杂流程，支持循环、条件路由、持久化与人类介入（interrupt）。",
-          metadata: { source: "inline" },
-        }),
-      ];
+  // 练习目标：搭建一个最小 RAG：加载/构造文档 -> 切分 -> 向量化入库 -> 检索 -> 带上下文回答。
+  //
+  // Step 1：准备 docs（Document[]）
+  // - 方案 A：如果你设置了环境变量 RAG_URL，就用 CheerioWebBaseLoader 抓取网页内容
+  //   - 示例：await new CheerioWebBaseLoader(process.env.RAG_URL!).load()
+  // - 方案 B：没有 RAG_URL 就用内置小语料（用 new Document({ pageContent, metadata })）
+  //
+  // Step 2：创建文本切分器 splitter
+  // - 使用 RecursiveCharacterTextSplitter
+  // - 关键参数：chunkSize、chunkOverlap
+  // - 示例：new RecursiveCharacterTextSplitter({ chunkSize: 200, chunkOverlap: 30 })
+  //
+  // Step 3：把 docs 切成 chunks（更利于召回）
+  // - 示例：const chunks = await splitter.splitDocuments(docs)
+  //
+  // Step 4：创建 embeddings，并把 chunks 写入向量库
+  // - embeddings：createEmbeddings()
+  // - vectorStore：await MemoryVectorStore.fromDocuments(chunks, embeddings)
+  //
+  // Step 5：从 vectorStore 拿到 retriever，并检索相关片段
+  // - 示例：const retriever = vectorStore.asRetriever(4)
+  // - const retrieved = await retriever.invoke(question)
+  // - 把 retrieved 的 pageContent 拼成 context（中间用空行分隔）
+  //
+  // Step 6：用“只能基于上下文回答”的提示词约束模型
+  // - ChatPromptTemplate.fromMessages([...])，包含 system + human（human 带 {context} {question}）
+  //
+  // Step 7：把 prompt -> model -> StringOutputParser 串起来，invoke({ context, question })
+  // - 最后把 answer 打印出来
 
-  const splitter = new RecursiveCharacterTextSplitter({
-    chunkSize: 200,
-    chunkOverlap: 30,
-  });
-
-  const chunks = await splitter.splitDocuments(docs);
-  const embeddings = createEmbeddings();
-  const vectorStore = await MemoryVectorStore.fromDocuments(chunks, embeddings);
-  const retriever = vectorStore.asRetriever(4);
-
-  const question = "LangGraph 相比 LangChain 的链式编排，核心优势是什么？";
-  const retrieved = await retriever.invoke(question);
-  const context = retrieved.map((d) => d.pageContent).join("\n\n");
-
-  const prompt = ChatPromptTemplate.fromMessages([
-    [
-      "system",
-      "你是一个严谨的技术助教，只能根据提供的上下文回答；如果上下文不足就说不知道。",
-    ],
-    ["human", "上下文：\n{context}\n\n问题：{question}"],
-  ]);
-
-  const model = createChatModel({ temperature: 0.2 });
-  const chain = prompt.pipe(model).pipe(new StringOutputParser());
-  const answer = await chain.invoke({ context, question });
-
-  process.stdout.write(`${answer}\n`);
+  throw new Error("TODO：请根据注释补全 step6RAG 的实现");
 }
 
 /**
@@ -105,36 +106,37 @@ export async function step6RAG() {
 export async function step7Memory() {
   printTitle("Phase 3 / Step 7：对话记忆（RunnableWithMessageHistory）");
 
-  const model = createChatModel({ temperature: 0.2 });
-  const prompt = ChatPromptTemplate.fromMessages([
-    ["system", "你是一个对话式编程助教。"],
-    new MessagesPlaceholder("history"),
-    ["human", "{question}"],
-  ]);
+  // 练习目标：让链“自动注入历史消息”，实现同一 session 的多轮对话。
+  //
+  // Step 1：准备 prompt，并在合适位置插入 MessagesPlaceholder("history")
+  // - 示例结构：
+  //   ChatPromptTemplate.fromMessages([
+  //     ["system", "你是一个对话式编程助教。"],
+  //     new MessagesPlaceholder("history"),
+  //     ["human", "{question}"],
+  //   ])
+  //
+  // Step 2：把 prompt -> model -> StringOutputParser 串成 baseChain
+  //
+  // Step 3：准备一个 store（Map），用 sessionId 映射到 InMemoryChatMessageHistory
+  // - 你需要实现 getMessageHistory(sessionId)：
+  //   - 如果存在就复用
+  //   - 不存在就 new InMemoryChatMessageHistory() 并写回 store
+  //
+  // Step 4：用 RunnableWithMessageHistory 包装 baseChain
+  // - runnable: baseChain
+  // - inputMessagesKey: "question"
+  // - historyMessagesKey: "history"
+  //
+  // Step 5：准备 config，指定 configurable.sessionId
+  // - 示例：{ configurable: { sessionId: "demo-session-1" } }
+  //
+  // Step 6：对同一 session 连续 invoke 两次
+  // - 第一次问“从哪里开始”，第二次追问“LCEL 和普通链区别”
+  // - 观察第二次回答是否利用了第一轮对话的上下文
+  // - 打印两次输出，中间可加空行
 
-  const baseChain = prompt.pipe(model).pipe(new StringOutputParser());
-
-  const store = new Map<string, InMemoryChatMessageHistory>();
-  const chain = new RunnableWithMessageHistory({
-    runnable: baseChain,
-    getMessageHistory: (sessionId: string) => {
-      const existing = store.get(sessionId);
-      if (existing) return existing;
-      const history = new InMemoryChatMessageHistory();
-      store.set(sessionId, history);
-      return history;
-    },
-    inputMessagesKey: "question",
-    historyMessagesKey: "history",
-  });
-
-  const config = { configurable: { sessionId: "demo-session-1" } };
-
-  const a1 = await chain.invoke({ question: "我在学 LangChain，先从哪里开始？" }, config);
-  process.stdout.write(`${a1}\n\n`);
-
-  const a2 = await chain.invoke({ question: "那 LCEL 和普通链有什么区别？" }, config);
-  process.stdout.write(`${a2}\n`);
+  throw new Error("TODO：请根据注释补全 step7Memory 的实现");
 }
 
 /**

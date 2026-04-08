@@ -23,7 +23,13 @@ import { z } from "zod";
 import { ChatPromptTemplate } from "@langchain/core/prompts";
 import { StringOutputParser } from "@langchain/core/output_parsers";
 
-import { createChatModel, printTitle, requireEnv } from "./shared.js";
+import { createChatModel, printTitle } from "./shared.js";
+
+void express;
+void z;
+void ChatPromptTemplate;
+void StringOutputParser;
+void createChatModel;
 
 /**
  * Step 13：LangSmith Tracing
@@ -38,40 +44,30 @@ import { createChatModel, printTitle, requireEnv } from "./shared.js";
 export async function step13LangSmith() {
   printTitle("Phase 6 / Step 13：调试与监控（LangSmith Tracing）");
 
-  const tracing = process.env.LANGCHAIN_TRACING_V2 === "true";
-  if (!tracing) {
-    process.stdout.write(
-      [
-        "未开启追踪。要在 LangSmith 看到调用链，请设置：",
-        "LANGCHAIN_TRACING_V2=true",
-        "LANGCHAIN_API_KEY=<你的 key>",
-        "LANGCHAIN_PROJECT=<可选项目名>",
-        "",
-      ].join("\n")
-    );
-  }
+  // 练习目标：学会把一次 Chain 调用“带上可观测信息”，并在 LangSmith 里定位每层耗时与输入输出。
+  //
+  // Step 1：检查是否开启 tracing（LANGCHAIN_TRACING_V2=true）
+  // - 如果没开，可以打印一段提示信息告诉用户如何设置：
+  //   - LANGCHAIN_TRACING_V2=true
+  //   - LANGCHAIN_API_KEY=<你的 key>
+  //   - LANGCHAIN_PROJECT=<可选项目名>
+  //
+  // Step 2：构建一个最小 chain（prompt -> model -> StringOutputParser）
+  // - prompt 可以用 ChatPromptTemplate.fromTemplate(...)，带一个变量 {text}
+  // - model 用 createChatModel(...)
+  //
+  // Step 3：给链加上 withConfig({ tags, metadata })
+  // - tags：字符串数组，用于在面板里过滤
+  // - metadata：结构化信息，例如 tutorial/phase/step
+  // - 示例：
+  //   chain.withConfig({
+  //     tags: ["tutorial", "phase-6", "langsmith"],
+  //     metadata: { phase: 6, step: 13 },
+  //   })
+  //
+  // Step 4：invoke 并打印输出
 
-  requireEnv("OPENAI_API_KEY");
-
-  const model = createChatModel({ temperature: 0.2 });
-  const prompt = ChatPromptTemplate.fromTemplate(
-    "你是一个代码审查员。\n请审查这段描述：{text}\n输出：风险点 + 改进建议（各 3 条）。"
-  );
-
-  const chain = prompt.pipe(model).pipe(new StringOutputParser()).withConfig({
-    tags: ["tutorial", "phase-6", "langsmith"],
-    metadata: {
-      tutorial: "langchain-langgraph",
-      phase: 6,
-      step: 13,
-    },
-  });
-
-  const output = await chain.invoke({
-    text: "我打算把所有用户的 API Key 打到日志里，方便排查问题。",
-  });
-
-  process.stdout.write(`${output}\n`);
+  throw new Error("TODO：请根据注释补全 step13LangSmith 的实现");
 }
 
 /**
@@ -87,45 +83,34 @@ export async function step13LangSmith() {
 export async function step14Serve() {
   printTitle("Phase 6 / Step 14：服务化（Node API 暴露 Chain / Graph）");
 
-  requireEnv("OPENAI_API_KEY");
+  // 练习目标：把一个 Chain 暴露成 HTTP API，让外部系统可以通过请求调用它。
+  //
+  // Step 1：初始化 express 应用并启用 JSON body
+  // - 示例：
+  //   const app = express()
+  //   app.use(express.json({ limit: "1mb" }))
+  //
+  // Step 2：构建一个 chain（prompt -> model -> parser）
+  // - prompt：ChatPromptTemplate.fromTemplate(...)，变量名建议 {input}
+  // - model：createChatModel(...)
+  // - parser：new StringOutputParser()
+  //
+  // Step 3：定义请求体 Schema（zod）
+  // - 目标：POST /invoke 只接受 { input: string } 且不能为空
+  // - 示例：z.object({ input: z.string().min(1) })
+  //
+  // Step 4：实现路由
+  // - GET /health：返回 { ok: true }
+  // - POST /invoke：
+  //   1) 先 safeParse(req.body)，不合法就返回 400
+  //   2) 调用 chain.invoke({ input: parsed.data.input })
+  //   3) 成功返回 { output }，失败返回 500（error 字符串化）
+  //
+  // Step 5：监听端口
+  // - 端口来自环境变量 PORT，默认 3000
+  // - 启动后打印可访问的地址（例如 http://localhost:3000/invoke）
 
-  const app = express();
-  app.use(express.json({ limit: "1mb" }));
-
-  const model = createChatModel({ temperature: 0.2 });
-  const prompt = ChatPromptTemplate.fromTemplate(
-    "你是一个中文技术助教。\n用户问题：{input}\n请用 5 条要点回答。"
-  );
-  const chain = prompt.pipe(model).pipe(new StringOutputParser());
-
-  const inputSchema = z.object({
-    input: z.string().min(1),
-  });
-
-  app.get("/health", (_req, res) => {
-    res.json({ ok: true });
-  });
-
-  app.post("/invoke", async (req, res) => {
-    const parsed = inputSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.flatten() });
-      return;
-    }
-
-    try {
-      const output = await chain.invoke({ input: parsed.data.input });
-      res.json({ output });
-    } catch (err) {
-      res.status(500).json({ error: String(err) });
-    }
-  });
-
-  const port = Number(process.env.PORT ?? "3000");
-  app.listen(port, () => {
-    process.stdout.write(`Server listening on http://localhost:${port}\n`);
-    process.stdout.write(`POST http://localhost:${port}/invoke\n`);
-  });
+  throw new Error("TODO：请根据注释补全 step14Serve 的实现");
 }
 
 /**

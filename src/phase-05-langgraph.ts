@@ -35,6 +35,17 @@ import {
 
 import { createChatModel, printTitle } from "./shared.js";
 
+void ChatPromptTemplate;
+void StringOutputParser;
+void Annotation;
+void Command;
+void END;
+void MemorySaver;
+void START;
+void StateGraph;
+void interrupt;
+void createChatModel;
+
 /**
  * Step 10：状态机基础
  *
@@ -49,42 +60,34 @@ import { createChatModel, printTitle } from "./shared.js";
 export async function step10StatefulGraphs() {
   printTitle("Phase 5 / Step 10：状态机基础（Nodes / Edges / State）");
 
-  const State = Annotation.Root({
-    topic: Annotation<string>,
-    outline: Annotation<string>,
-    article: Annotation<string>,
-  });
+  // 练习目标：写一个最小 StateGraph：先生成大纲，再写文章，并把结果写到 stdout。
+  //
+  // Step 1：用 Annotation.Root 定义 State
+  // - 至少包含：topic、outline、article（都是字符串通道）
+  // - 示例：
+  //   const State = Annotation.Root({
+  //     topic: Annotation<string>,
+  //     outline: Annotation<string>,
+  //     article: Annotation<string>,
+  //   })
+  //
+  // Step 2：准备模型与两个 prompt（大纲 prompt、文章 prompt）
+  // - 用 ChatPromptTemplate.fromTemplate(...)
+  // - 再分别 pipe(model).pipe(new StringOutputParser()) 得到 outlineChain/articleChain
+  //
+  // Step 3：搭建图
+  // - new StateGraph(State)
+  // - addNode("generate_outline", async (state) => ({ outline: ... }))
+  // - addNode("write_article", async (state) => ({ article: ... }))
+  // - addEdge(START, "generate_outline")
+  // - addEdge("generate_outline", "write_article")
+  // - addEdge("write_article", END)
+  // - compile()
+  //
+  // Step 4：graph.invoke(initialState) 并打印 result.article
+  // - initialState 需要包含 State 中定义的所有字段（可给 outline/article 空字符串）
 
-  const model = createChatModel({ temperature: 0.2 });
-  const outlinePrompt = ChatPromptTemplate.fromTemplate(
-    "主题：{topic}\n生成 5 点大纲，每点不超过 12 字，用纯文本列出。"
-  );
-  const articlePrompt = ChatPromptTemplate.fromTemplate(
-    "主题：{topic}\n大纲：\n{outline}\n\n写一篇 300 字中文短文。"
-  );
-
-  const outlineChain = outlinePrompt.pipe(model).pipe(new StringOutputParser());
-  const articleChain = articlePrompt.pipe(model).pipe(new StringOutputParser());
-
-  const graph = new StateGraph(State)
-    .addNode("generate_outline", async (state: typeof State.State) => {
-      const outline = await outlineChain.invoke({ topic: state.topic });
-      return { outline };
-    })
-    .addNode("write_article", async (state: typeof State.State) => {
-      const article = await articleChain.invoke({
-        topic: state.topic,
-        outline: state.outline,
-      });
-      return { article };
-    })
-    .addEdge(START, "generate_outline")
-    .addEdge("generate_outline", "write_article")
-    .addEdge("write_article", END)
-    .compile();
-
-  const result = await graph.invoke({ topic: "LangGraph 的节点与边", outline: "", article: "" });
-  process.stdout.write(`${result.article}\n`);
+  throw new Error("TODO：请根据注释补全 step10StatefulGraphs 的实现");
 }
 
 /**
@@ -101,50 +104,31 @@ export async function step10StatefulGraphs() {
 export async function step11Cycles() {
   printTitle("Phase 5 / Step 11：循环与条件路由（反思-重写）");
 
-  const State = Annotation.Root({
-    topic: Annotation<string>,
-    draft: Annotation<string>,
-    critique: Annotation<string>,
-    attempts: Annotation<number>,
-  });
+  // 练习目标：实现一个“生成草稿 -> 审查 -> 需要则重写”的最小循环，并设置最大尝试次数。
+  //
+  // Step 1：定义 State
+  // - 字段建议包含：topic、draft、critique、attempts
+  // - attempts 用来限制循环次数，避免死循环
+  //
+  // Step 2：准备两个链
+  // - draftChain：根据 topic + draft + critique 产出新 draft
+  // - critiqueChain：审查 draft 并输出“通过”或“需要重写：...”
+  //
+  // Step 3：搭建图节点
+  // - 节点 draft：调用 draftChain，返回 { draft }
+  // - 节点 check：调用 critiqueChain，返回 { critique, attempts: state.attempts + 1 }
+  //
+  // Step 4：添加边与条件路由
+  // - addEdge(START, "draft")
+  // - addEdge("draft", "check")
+  // - addConditionalEdges("check", (state) => { ... })
+  //   - 如果 critique 以“通过”开头 => END
+  //   - 如果 attempts >= 2（或你自定义上限）=> END
+  //   - 否则 => "draft"（回到生成草稿继续循环）
+  //
+  // Step 5：invoke 初始状态并打印最终 draft + critique
 
-  const model = createChatModel({ temperature: 0.2 });
-
-  const draftPrompt = ChatPromptTemplate.fromTemplate(
-    "主题：{topic}\n已有草稿：\n{draft}\n\n反馈：\n{critique}\n\n请产出新的草稿（200 字以内），如果已有草稿为空则从零开始。"
-  );
-  const critiquePrompt = ChatPromptTemplate.fromTemplate(
-    "请审查下面的草稿是否清晰、是否覆盖主题。\n如果合格，请输出：通过。\n如果不合格，请输出：需要重写：<原因与修改点>\n\n草稿：\n{draft}"
-  );
-
-  const draftChain = draftPrompt.pipe(model).pipe(new StringOutputParser());
-  const critiqueChain = critiquePrompt.pipe(model).pipe(new StringOutputParser());
-
-  const graph = new StateGraph(State)
-    .addNode("draft", async (state: typeof State.State) => {
-      const draft = await draftChain.invoke({
-        topic: state.topic,
-        draft: state.draft,
-        critique: state.critique,
-      });
-      return { draft };
-    })
-    .addNode("check", async (state: typeof State.State) => {
-      const critique = await critiqueChain.invoke({ draft: state.draft });
-      return { critique, attempts: state.attempts + 1 };
-    })
-    .addEdge(START, "draft")
-    .addEdge("draft", "check")
-    .addConditionalEdges("check", (state: typeof State.State) => {
-      const ok = state.critique.trim().startsWith("通过");
-      if (ok) return END;
-      if (state.attempts >= 2) return END;
-      return "draft";
-    })
-    .compile();
-
-  const result = await graph.invoke({ topic: "RAG 的核心组件", draft: "", critique: "", attempts: 0 });
-  process.stdout.write(`最终草稿：\n${result.draft}\n\n审查结论：\n${result.critique}\n`);
+  throw new Error("TODO：请根据注释补全 step11Cycles 的实现");
 }
 
 /**
@@ -164,31 +148,34 @@ export async function step11Cycles() {
 export async function step12PersistenceAndHITL() {
   printTitle("Phase 5 / Step 12：检查点与人类干预（Persistence + interrupt）");
 
-  const State = Annotation.Root({
-    some_text: Annotation<string>,
-  });
+  // 练习目标：把“人工介入”做成可恢复的流程：
+  // - 第一次运行：在节点里 interrupt，把待修改文本抛出来
+  // - 第二次运行：用 Command({ resume }) 把人工修改后的文本塞回去，继续执行
+  //
+  // Step 1：定义 State
+  // - 只需要一个 some_text 字段即可
+  //
+  // Step 2：创建 checkpointer（这里用 MemorySaver）
+  // - 生产环境通常换成数据库/对象存储等持久化实现
+  //
+  // Step 3：搭建图
+  // - addNode("human_edit", async (state) => { ... })
+  //   - 在节点里调用 interrupt({ text_to_revise: state.some_text })
+  //   - interrupt 会“暂停执行”，把 payload 返回给调用方
+  //   - 当恢复后，interrupt 的返回值会是 resume 的内容
+  // - 连接 START -> human_edit -> END
+  // - compile({ checkpointer })
+  //
+  // Step 4：准备 config，必须包含 configurable.thread_id
+  // - 同一 thread_id 才能接上上一次的检查点
+  //
+  // Step 5：第一次 invoke：传入初始 some_text
+  // - 打印第一次返回（通常包含 interrupt 信息）
+  //
+  // Step 6：第二次 invoke：传入 new Command({ resume: "..." })，并复用同一 config
+  // - 打印恢复后的结果
 
-  const checkpointer = new MemorySaver();
-
-  const graph = new StateGraph(State)
-    .addNode("human_edit", async (state: typeof State.State) => {
-      const edited = interrupt({ text_to_revise: state.some_text });
-      return { some_text: edited as string };
-    })
-    .addEdge(START, "human_edit")
-    .addEdge("human_edit", END)
-    .compile({ checkpointer });
-
-  const config = { configurable: { thread_id: "hitl-thread-1" } };
-
-  const first = await graph.invoke({ some_text: "原始文本：把这句话改得更正式一些。" }, config);
-  process.stdout.write(`第一次返回：${JSON.stringify(first, null, 2)}\n`);
-
-  const resumed = await graph.invoke(
-    new Command({ resume: "修改后的文本：请将此句调整为更正式的表达。" }),
-    config
-  );
-  process.stdout.write(`恢复后结果：${JSON.stringify(resumed, null, 2)}\n`);
+  throw new Error("TODO：请根据注释补全 step12PersistenceAndHITL 的实现");
 }
 
 /**

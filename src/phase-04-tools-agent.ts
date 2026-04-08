@@ -26,6 +26,17 @@ import { pull } from "langchain/hub";
 
 import { createChatModel, printTitle } from "./shared.js";
 
+void z;
+void HumanMessage;
+void SystemMessage;
+void PromptTemplate;
+void DynamicTool;
+void tool;
+void AgentExecutor;
+void createReactAgent;
+void pull;
+void createChatModel;
+
 /**
  * Step 8：工具定义与绑定
  *
@@ -40,58 +51,39 @@ import { createChatModel, printTitle } from "./shared.js";
 export async function step8ToolCalling() {
   printTitle("Phase 4 / Step 8：工具定义与绑定（Tool Calling）");
 
-  const add = tool(
-    async ({ a, b }: { a: number; b: number }) => {
-      return String(a + b);
-    },
-    {
-      name: "add",
-      description: "计算两个数字的和，返回字符串",
-      schema: z.object({
-        a: z.number(),
-        b: z.number(),
-      }),
-    }
-  );
+  // 练习目标：把函数包装成工具，并让模型以“结构化调用”的形式发起工具调用。
+  //
+  // Step 1：用 tool() 定义两个工具
+  // - 工具 A：add({ a, b })，返回 a + b 的字符串
+  // - 工具 B：now({})，返回当前时间 ISO 字符串
+  // - 要点：
+  //   - name / description：帮助模型选择工具
+  //   - schema：用 z.object(...) 约束参数（避免“参数乱填”）
+  // - 示例：
+  //   const add = tool(async ({ a, b }) => String(a + b), {
+  //     name: "add",
+  //     description: "...",
+  //     schema: z.object({ a: z.number(), b: z.number() }),
+  //   })
+  //
+  // Step 2：把 tools 注册给模型
+  // - 示例：const model = createChatModel({ temperature: 0 }).bindTools(tools)
+  //
+  // Step 3：给模型一段对话，让它“需要工具才能回答”
+  // - 使用 SystemMessage 告诉它“可以调用工具”
+  // - HumanMessage 给一个复合指令（先问时间，再算 18 + 24）
+  //
+  // Step 4：从模型返回里读取 tool_calls
+  // - 提示：不同模型返回结构略有差异，这里可以用类型断言读取 tool_calls
+  //
+  // Step 5：实现一个“工具路由器”
+  // - 把 tools 按 name 放进 Map
+  // - 遍历 tool_calls：找到对应工具并执行，收集结果（observations）
+  //
+  // Step 6：打印 tool_calls 和 observations
+  // - 用 JSON.stringify(..., null, 2) 更易读
 
-  const now = tool(async () => new Date().toISOString(), {
-    name: "now",
-    description: "返回当前时间（ISO 字符串）",
-    schema: z.object({}),
-  });
-
-  const tools = [add, now];
-  const toolsByName = new Map(tools.map((t) => [t.name, t]));
-
-  const model = createChatModel({ temperature: 0 }).bindTools(tools);
-  const ai = await model.invoke([
-    new SystemMessage("你可以调用工具来计算和获取时间。"),
-    new HumanMessage("现在几点了？然后再算 18 + 24。请把最终答案写成一句话。"),
-  ]);
-
-  const toolCalls = (ai as unknown as { tool_calls?: Array<{ name: string; args: unknown }> })
-    .tool_calls;
-
-  if (!toolCalls || toolCalls.length === 0) {
-    process.stdout.write(`${ai.content}\n`);
-    return;
-  }
-
-  const observations: Array<{ name: string; result: string }> = [];
-  for (const call of toolCalls) {
-    const t = toolsByName.get(call.name);
-    if (!t) continue;
-    const result = await (t as any).invoke(call.args);
-    observations.push({ name: call.name, result: String(result) });
-  }
-
-  process.stdout.write(
-    `模型发起工具调用：${JSON.stringify(toolCalls, null, 2)}\n\n工具返回：${JSON.stringify(
-      observations,
-      null,
-      2
-    )}\n`
-  );
+  throw new Error("TODO：请根据注释补全 step8ToolCalling 的实现");
 }
 
 /**
@@ -110,48 +102,34 @@ export async function step8ToolCalling() {
 export async function step9BasicAgent() {
   printTitle("Phase 4 / Step 9：基础 Agent（ReAct + AgentExecutor）");
 
-  const multiply = new DynamicTool({
-    name: "multiply",
-    description: "计算两个数字的乘积。输入格式：a,b（例如：12,34）",
-    func: async (input: string) => {
-      const [aRaw, bRaw] = input.split(",").map((s) => s.trim());
-      const a = Number(aRaw);
-      const b = Number(bRaw);
-      if (!Number.isFinite(a) || !Number.isFinite(b)) {
-        throw new Error(`输入不合法：${input}`);
-      }
-      return String(a * b);
-    },
-  });
+  // 练习目标：搭建一个最小 ReAct Agent，让它在“思考 -> 调工具 -> 观察 -> 输出”中完成任务。
+  //
+  // Step 1：定义一个工具 multiply
+  // - 这里用 DynamicTool，输入是字符串（例如 "12,34"），输出是字符串
+  // - 你需要自己解析输入并做校验（例如：是否是有限数字）
+  // - 示例：
+  //   const multiply = new DynamicTool({
+  //     name: "multiply",
+  //     description: "...",
+  //     func: async (input: string) => { ... },
+  //   })
+  //
+  // Step 2：准备 tools 数组和 llm
+  // - tools = [multiply]
+  // - llm = createChatModel({ temperature: 0 })
+  //
+  // Step 3：准备 ReAct PromptTemplate
+  // - 优先从 hub 拉取：pull<PromptTemplate>("hwchase17/react")
+  // - 如果拉取失败，使用 PromptTemplate.fromTemplate(...) 作为 fallback
+  // - fallback 里至少包含：{tools}、{input}、{agent_scratchpad}
+  //
+  // Step 4：创建 agent + executor
+  // - agent：await createReactAgent({ llm, tools, prompt })
+  // - executor：new AgentExecutor({ agent, tools, verbose: true })
+  //
+  // Step 5：executor.invoke({ input: "..." }) 并打印 result.output
 
-  const tools = [multiply];
-  const llm = createChatModel({ temperature: 0 });
-
-  let prompt: PromptTemplate;
-  try {
-    prompt = await pull<PromptTemplate>("hwchase17/react");
-  } catch {
-    prompt = PromptTemplate.fromTemplate(
-      [
-        "你是一个会使用工具的助理。",
-        "",
-        "可用工具：",
-        "{tools}",
-        "",
-        "当你需要调用工具时，按 ReAct 格式进行。",
-        "",
-        "问题：{input}",
-        "",
-        "{agent_scratchpad}",
-      ].join("\n")
-    );
-  }
-
-  const agent = await createReactAgent({ llm, tools, prompt });
-  const executor = new AgentExecutor({ agent, tools, verbose: true });
-
-  const result = await executor.invoke({ input: "计算 12 * 34，并说明你用了什么工具。" });
-  process.stdout.write(`${result.output}\n`);
+  throw new Error("TODO：请根据注释补全 step9BasicAgent 的实现");
 }
 
 /**

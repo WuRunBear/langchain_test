@@ -24,6 +24,12 @@ import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 
 import { createChatModel, printTitle } from "./shared.js";
 
+void z;
+void ChatPromptTemplate;
+void HumanMessage;
+void SystemMessage;
+void createChatModel;
+
 /**
  * 将模型流式返回的 chunk.content 规范化成可打印文本。
  *
@@ -54,23 +60,49 @@ function chunkToText(content: unknown): string {
 export async function step1ModelInit() {
   printTitle("Phase 1 / Step 1：模型初始化（invoke + streaming）");
 
-  const model = createChatModel({ temperature: 0.2 });
-  const messages = [
-    new SystemMessage("你是一个严谨的编程助教，回答要结构化。"),
-    new HumanMessage("用 3 个要点解释一下什么是 LangChain。"),
-  ];
-
-  const response = await model.invoke(messages);
-  process.stdout.write(`${response.content}\n`);
-
+  // 练习目标：用“非流式”和“流式”两种方式调用同一个模型，并把输出写到 stdout。
+  //
+  // Step 1：初始化模型（非流式）
+  // - 使用 createChatModel 生成一个 ChatModel 实例
+  // - 示例：createChatModel({ temperature: 0.2 })
+  //
+  // Step 2：准备输入消息 messages
+  // - messages 应该是一个数组，通常由 SystemMessage + HumanMessage 组成
+  // - SystemMessage：定义系统角色/约束（例如“你是严谨的编程助教”）
+  // - HumanMessage：用户输入（例如“用 3 个要点解释一下什么是 LangChain”）
+  // - 示例：
+  //   [
+  //     new SystemMessage("..."),
+  //     new HumanMessage("..."),
+  //   ]
+  //
+  // Step 3：调用 invoke 获取一次性完整回复
+  // - 使用 model.invoke(messages)
+  // - 结果对象通常含有 content 字段
+  //
+  // Step 4：打印 invoke 的回复
+  // - 示例：process.stdout.write(`${response.content}\n`)
+  //
+  // Step 5：初始化模型（流式）
+  // - 关键点：创建 streaming: true 的模型实例
+  // - 示例：createChatModel({ temperature: 0.2, streaming: true })
+  //
+  // Step 6：调用 stream 获取异步迭代器
+  // - 示例：const stream = await streamingModel.stream(messages)
+  // - 用 for await...of 逐块读取 chunk
+  // - 将 chunk.content 交给 chunkToText 转成可打印文本
+  //
+  // Step 7：打印流式输出并补一个换行
+  // - 示例：
+  //   for await (const chunk of stream) {
+  //     process.stdout.write(chunkToText(chunk.content));
+  //   }
+  //   process.stdout.write("\n");
+  //
+  // 提示：printTitle("Streaming") 用来分隔两段输出，让你更容易观察差异。
   printTitle("Streaming");
 
-  const streamingModel = createChatModel({ temperature: 0.2, streaming: true });
-  const stream = await streamingModel.stream(messages);
-  for await (const chunk of stream) {
-    process.stdout.write(chunkToText(chunk.content));
-  }
-  process.stdout.write("\n");
+  throw new Error("TODO：请根据注释补全 step1ModelInit 的实现");
 }
 
 /**
@@ -84,16 +116,30 @@ export async function step1ModelInit() {
 export async function step2PromptTemplates() {
   printTitle("Phase 1 / Step 2：提示词模板（ChatPromptTemplate）");
 
-  const model = createChatModel({ temperature: 0.2 });
+  // 练习目标：使用 ChatPromptTemplate 让提示词“参数化”，避免手写字符串拼接。
+  //
+  // Step 1：初始化模型
+  // - 示例：const model = createChatModel({ temperature: 0.2 })
+  //
+  // Step 2：创建提示词模板 prompt
+  // - 使用 ChatPromptTemplate.fromMessages([...])，数组里放多段消息
+  // - system 段写“角色/风格/约束”，human 段写“用户问题模板”
+  // - human 段中用 {topic} 这样的占位符表示变量
+  // - 示例：
+  //   const prompt = ChatPromptTemplate.fromMessages([
+  //     ["system", "你是一个写作教练..."],
+  //     ["human", "主题：{topic}\n请给出 5 条..."],
+  //   ])
+  //
+  // Step 3：把变量填进去，得到真正的 messages
+  // - 使用 prompt.invoke({ topic: "..." })
+  // - 返回值会是一个“可直接喂给模型”的消息数组
+  //
+  // Step 4：调用模型并打印输出
+  // - const response = await model.invoke(messages)
+  // - process.stdout.write(`${response.content}\n`)
 
-  const prompt = ChatPromptTemplate.fromMessages([
-    ["system", "你是一个写作教练，擅长把复杂主题拆成可理解的层级。"],
-    ["human", "主题：{topic}\n请给出 5 条循序渐进的学习路径，每条不超过 20 字。"],
-  ]);
-
-  const messages = await prompt.invoke({ topic: "LangGraph 的状态机与循环" });
-  const response = await model.invoke(messages);
-  process.stdout.write(`${response.content}\n`);
+  throw new Error("TODO：请根据注释补全 step2PromptTemplates 的实现");
 }
 
 /**
@@ -107,22 +153,37 @@ export async function step2PromptTemplates() {
 export async function step3StructuredOutput() {
   printTitle("Phase 1 / Step 3：结构化输出（withStructuredOutput + Zod）");
 
-  const model = createChatModel({ temperature: 0 });
+  // 练习目标：让模型返回“可被程序可靠解析”的对象，而不是让你猜 JSON 字符串。
+  //
+  // Step 1：初始化模型（建议 temperature 设为 0，减少随机性）
+  // - 示例：const model = createChatModel({ temperature: 0 })
+  //
+  // Step 2：定义一个 Zod Schema
+  // - schema 描述你期望的字段、类型、约束
+  // - 示例：
+  //   const personSchema = z.object({
+  //     name: z.string(),
+  //     age: z.number().int().nonnegative(),
+  //     skills: z.array(z.string()).min(1),
+  //   })
+  //
+  // Step 3：把 schema 绑定到模型，得到结构化输出版本
+  // - 使用 model.withStructuredOutput(personSchema)
+  // - 得到的 structured 仍然可以 invoke(messages)
+  //
+  // Step 4：构造消息并调用 structured.invoke
+  // - 让 SystemMessage 明确任务：从自然语言中抽取结构化信息
+  // - HumanMessage 给出一段包含 name/age/skills 的描述
+  // - 示例：
+  //   const result = await structured.invoke([
+  //     new SystemMessage("..."),
+  //     new HumanMessage("..."),
+  //   ])
+  //
+  // Step 5：把 result 以 JSON 形式打印出来
+  // - 示例：process.stdout.write(`${JSON.stringify(result, null, 2)}\n`)
 
-  const personSchema = z.object({
-    name: z.string(),
-    age: z.number().int().nonnegative(),
-    skills: z.array(z.string()).min(1),
-  });
-
-  const structured = model.withStructuredOutput(personSchema);
-
-  const result = await structured.invoke([
-    new SystemMessage("从用户描述中抽取结构化信息。"),
-    new HumanMessage("我叫小明，今年 23 岁，技能是 TypeScript、LangChain 和向量检索。"),
-  ]);
-
-  process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  throw new Error("TODO：请根据注释补全 step3StructuredOutput 的实现");
 }
 
 /**

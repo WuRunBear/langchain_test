@@ -20,6 +20,12 @@ import { RunnableLambda, RunnableSequence } from "@langchain/core/runnables";
 
 import { createChatModel, printTitle } from "./shared.js";
 
+void ChatPromptTemplate;
+void StringOutputParser;
+void RunnableLambda;
+void RunnableSequence;
+void createChatModel;
+
 /**
  * Step 4：LCEL（pipe）
  *
@@ -33,13 +39,22 @@ import { createChatModel, printTitle } from "./shared.js";
 export async function step4LCEL() {
   printTitle("Phase 2 / Step 4：LCEL（pipe）");
 
-  const model = createChatModel({ temperature: 0.2 });
-  const prompt = ChatPromptTemplate.fromTemplate("用一句话解释：{concept}，并给一个例子。");
+  // 练习目标：体验 LCEL 的“管道化编排”，把 prompt、model、parser 串成一条链。
+  //
+  // Step 1：初始化模型
+  // - 示例：const model = createChatModel({ temperature: 0.2 })
+  //
+  // Step 2：构造一个模板 prompt（带变量占位符）
+  // - 使用 ChatPromptTemplate.fromTemplate(...)
+  // - 示例："用一句话解释：{concept}，并给一个例子。"
+  //
+  // Step 3：把 prompt、model、parser 用 pipe 连接起来
+  // - 示例：const chain = prompt.pipe(model).pipe(new StringOutputParser())
+  //
+  // Step 4：调用 chain.invoke({ concept: "..." }) 并打印输出
+  // - 示例：process.stdout.write(`${output}\n`)
 
-  const chain = prompt.pipe(model).pipe(new StringOutputParser());
-  const output = await chain.invoke({ concept: "Runnable 协议" });
-
-  process.stdout.write(`${output}\n`);
+  throw new Error("TODO：请根据注释补全 step4LCEL 的实现");
 }
 
 /**
@@ -56,29 +71,36 @@ export async function step4LCEL() {
 export async function step5BasicChains() {
   printTitle("Phase 2 / Step 5：线性链（主题 -> 大纲 -> 正文）");
 
-  const model = createChatModel({ temperature: 0.2 });
+  // 练习目标：把任务拆成两段（大纲 -> 正文），并用 RunnableSequence 串起来。
+  //
+  // Step 1：初始化模型
+  // - 示例：const model = createChatModel({ temperature: 0.2 })
+  //
+  // Step 2：准备两个提示词模板
+  // - outlinePrompt：输入 topic，输出固定格式的大纲（纯文本）
+  // - writePrompt：输入 topic + outline，输出正文
+  // - 示例：
+  //   const outlinePrompt = ChatPromptTemplate.fromTemplate("主题：{topic} ...")
+  //   const writePrompt = ChatPromptTemplate.fromTemplate("主题：{topic}\n大纲：\n{outline} ...")
+  //
+  // Step 3：把 outlinePrompt 先做成 outlineChain
+  // - 示例：const outlineChain = outlinePrompt.pipe(model).pipe(new StringOutputParser())
+  //
+  // Step 4：用 RunnableSequence.from([...]) 组装线性链
+  // - 第 1 段：RunnableLambda，把 { topic } 变成 { topic, outline }
+  //   - 提示：在 lambda 内部调用 outlineChain.invoke({ topic: input.topic })
+  // - 第 2 段：把 writePrompt、model、StringOutputParser 串起来生成正文
+  // - 示例结构：
+  //   const chain = RunnableSequence.from([
+  //     RunnableLambda.from(async (input: { topic: string }) => ({ topic, outline })),
+  //     writePrompt,
+  //     model,
+  //     new StringOutputParser(),
+  //   ])
+  //
+  // Step 5：调用 chain.invoke({ topic: "..." }) 并打印输出
 
-  const outlinePrompt = ChatPromptTemplate.fromTemplate(
-    "主题：{topic}\n请输出一个 6 点大纲，每点不超过 15 字，用纯文本列出。"
-  );
-  const writePrompt = ChatPromptTemplate.fromTemplate(
-    "主题：{topic}\n大纲：\n{outline}\n\n请根据大纲写一篇 500 字左右的中文短文，层级清晰。"
-  );
-
-  const outlineChain = outlinePrompt.pipe(model).pipe(new StringOutputParser());
-
-  const chain = RunnableSequence.from([
-    RunnableLambda.from(async (input: { topic: string }) => {
-      const outline = await outlineChain.invoke({ topic: input.topic });
-      return { topic: input.topic, outline };
-    }),
-    writePrompt,
-    model,
-    new StringOutputParser(),
-  ]);
-
-  const output = await chain.invoke({ topic: "向量检索（RAG）在工程中的落地" });
-  process.stdout.write(`${output}\n`);
+  throw new Error("TODO：请根据注释补全 step5BasicChains 的实现");
 }
 
 /**
